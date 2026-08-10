@@ -57,6 +57,10 @@ python adam6051_gui.py
 - 這支工具本來就要留給人手動看 DI 燈號、緊急手動開關，本來就得常駐開著
 - 開機自動啟動：把 exe 捷徑丟到「啟動」資料夾即可
 
+## 作者
+
+逆轉科技 Peter
+
 ## License
 
 MIT License，詳見 [LICENSE](LICENSE)。

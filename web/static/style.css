@@ -198,3 +198,11 @@ body.dark .bldg .shell, body.dark .bldg .gf { border-color:rgba(120,180,230,.35)
 .ov .otag { position:absolute; transform:translate(-100%,-50%); pointer-events:auto; border:0; cursor:pointer;
   background:var(--accent,#0067c0); color:#fff; font-weight:700; font-size:13px; padding:4px 10px; border-radius:6px; box-shadow:0 2px 6px rgba(0,0,0,.2); }
 .ov .otag:hover { filter:brightness(1.15); }
+
+/* 手機 */
+@media (max-width:600px){
+  .map-stage { min-height:0; }
+  .iso-wrap { padding:40px 6px 40px; }
+  .ov .otag { font-size:11px; padding:3px 6px; }
+  .floor-iso { width:88vw; }
+}

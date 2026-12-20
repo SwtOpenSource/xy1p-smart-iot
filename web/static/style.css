@@ -73,3 +73,56 @@ fieldset { border:1px solid var(--line); border-radius:8px; margin-top:10px; dis
 .icon-opt.sel { border-color:var(--accent); background:var(--bg); color:var(--accent); box-shadow:0 0 0 2px var(--accent) inset; }
 button.small { padding:2px 10px; font-size:13px; }
 [hidden] { display:none !important; }
+
+/* ---- 圖控 ---- */
+.map-bar { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin:6px 0 10px; } .map-bar .sec { margin:0 6px 0 0; }
+.grow { flex:1; }
+.seg { display:inline-flex; border:1px solid var(--line); border-radius:8px; overflow:hidden; background:var(--card); }
+.seg button { border:none; border-radius:0; padding:5px 12px; background:transparent; }
+.seg button + button { border-left:1px solid var(--line); }
+.seg button.sel { background:var(--accent); color:#fff; } body.dark .seg button.sel { color:#000; }
+.map-editbar { display:flex; flex-wrap:wrap; gap:8px; align-items:center; background:var(--card); border:1px dashed var(--accent); border-radius:10px; padding:10px; margin-bottom:10px; }
+.palette { display:flex; flex-wrap:wrap; gap:6px; }
+.palette button { display:inline-flex; align-items:center; gap:4px; padding:3px 10px; font-size:13px; }
+.palette button .ico { width:18px; height:18px; }
+.palette button.sel { border-color:var(--accent); box-shadow:0 0 0 2px var(--accent) inset; }
+.palette button.placed { opacity:.45; }
+.empty { color:var(--muted); text-align:center; padding:30px; }
+
+.map-stage { position:relative; background:var(--card); border:1px solid var(--line); border-radius:12px; overflow:hidden; padding:12px; perspective:1600px; }
+.map-plane { position:relative; margin:0 auto; max-width:900px; transition:transform .6s ease; transform-style:preserve-3d; user-select:none; }
+.map-plane img { display:block; width:100%; height:auto; border-radius:6px; pointer-events:none; -webkit-user-drag:none; }
+.map-plane .flabel { display:none; }
+.editing .map-plane { cursor:crosshair; outline:2px dashed var(--accent); outline-offset:4px; }
+
+/* 立體：平面傾斜，標記站起來 */
+.v3d .map-stage { padding:40px 12px 60px; }
+.v3d .map-plane { transform:rotateX(55deg) rotateZ(-28deg) scale(.82); box-shadow:18px 30px 40px rgba(0,0,0,.25); border-radius:6px; }
+.v3d .pin .pin-body { transform:rotateZ(28deg) rotateX(-55deg) translateY(-50%); transform-origin:50% 100%; }
+/* 立體＋全部樓層：堆疊 */
+.stack { position:relative; }
+.stack .map-plane { position:absolute; left:0; right:0; }
+.stack .map-plane .flabel { display:block; position:absolute; left:-8px; top:-8px; transform:translate(-100%,0); background:var(--accent); color:#fff; padding:2px 10px; border-radius:6px; font-weight:700; white-space:nowrap; }
+.stack .map-plane.dim { opacity:.35; }
+
+.pin { position:absolute; transform:translate(-50%,-50%); transform-style:preserve-3d; z-index:2; }
+.pin-body { display:flex; flex-direction:column; align-items:center; gap:2px; cursor:pointer; transition:transform .6s ease; }
+.pin .dotc { width:38px; height:38px; border-radius:50%; display:grid; place-items:center; background:#fff; color:var(--off); border:2px solid var(--off); box-shadow:0 2px 6px rgba(0,0,0,.3); }
+body.dark .pin .dotc { background:#2b2f35; }
+.pin .dotc .ico { width:22px; height:22px; }
+.pin .plabel { font-size:12px; font-weight:600; background:rgba(255,255,255,.9); color:#1b1f24; padding:0 6px; border-radius:6px; white-space:nowrap; box-shadow:0 1px 3px rgba(0,0,0,.2); }
+.pin.do.on .dotc { background:var(--do); border-color:var(--do); color:#fff; animation:pulse 1.6s ease-out infinite; }
+.pin.di.on .dotc { background:var(--on); border-color:var(--on); color:#fff; }
+.pin.offline .dotc { opacity:.5; }
+.pin.do .dotc { width:46px; height:46px; } .pin.do .dotc .ico { width:28px; height:28px; }
+@keyframes pulse { 0% { box-shadow:0 0 0 0 rgba(245,158,11,.7); } 100% { box-shadow:0 0 0 16px rgba(245,158,11,0); } }
+.pin .rm { display:none; position:absolute; top:-10px; right:-12px; width:20px; height:20px; padding:0; border-radius:50%; background:var(--bad); color:#fff; border:none; font-size:12px; line-height:20px; }
+.editing .pin .rm { display:block; } .editing .pin { cursor:grab; } .editing .pin .pin-body { cursor:grab; }
+.floor-row { display:flex; align-items:center; gap:8px; padding:6px 0; border-bottom:1px solid var(--line); }
+.floor-row img { width:60px; height:44px; object-fit:cover; border-radius:4px; border:1px solid var(--line); }
+.floor-row input { flex:1; }
+/* 平面圖不要超過一個畫面高；plane 跟圖一樣大，標記百分比才對得上 */
+.map-plane { width:fit-content; max-width:100%; }
+.map-plane img { width:auto; max-width:100%; max-height:72vh; }
+.stack .map-plane { margin:0 auto; }
+.stack .map-plane img { max-height:46vh; }

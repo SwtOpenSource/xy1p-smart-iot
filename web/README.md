@@ -25,7 +25,10 @@ cp .env.example .env   # 改帳密
 docker compose up -d --build
 ```
 
-開 `http://<主機IP>:8080/`。Synology Container Manager 不會自動建 bind mount 資料夾，`data/` 必須先存在（repo 已附空資料夾）。設定和 `log.txt` 存在 `web/data/`。對外開放請放在 HTTPS 反向代理後面。
+開 `http://<主機IP>:8080/`。
+
+**圖控**：「樓層管理」上傳平面圖（PNG/JPG/WebP），在「編輯標記」把 DI/DO 放到圖上；可切平面／立體，立體可看全部樓層堆疊。平面圖存在 `data/floors/`，**不進 git**。
+Synology Container Manager 不會自動建 bind mount 資料夾，`data/` 必須先存在（repo 已附空資料夾）。設定和 `log.txt` 存在 `web/data/`。對外開放請放在 HTTPS 反向代理後面。
 
 ## 本機開發測試（不接真模組）
 

@@ -59,6 +59,7 @@ function renderStatic() {
   document.querySelectorAll(".switch").forEach((b) => (b.onclick = () => toggleDo(+b.dataset.ch)));
   document.querySelectorAll(".dev .edit").forEach((b) => (b.onclick = () => editChannel(b.dataset.kind, +b.dataset.i, true)));
   applyTheme();
+  window.renderMap?.();
   renderState();
 }
 
@@ -90,6 +91,7 @@ function renderState() {
   });
   $("doSum").textContent = st.connected ? `${doOn} / ${doN} 運轉中` : "";
   $("diSum").textContent = st.connected ? `${diOn} / ${diN} ON` : "";
+  window.renderMapState?.();
 }
 
 async function toggleDo(ch) {

@@ -8,6 +8,7 @@ import datetime
 import ipaddress
 import json
 import os
+import re
 import secrets
 import socket
 from contextlib import asynccontextmanager
@@ -54,10 +55,17 @@ DEFAULT_CONFIG = {
     "tts_enabled": True,
     "theme": "light",
     "schedules": [],  # [{channel: 0/1, action: "on"/"off", time: "HH:MM", days: [0..6]}]
+    # 圖控：平面圖檔存在 DATA_DIR/floors/（不進 git），標記位置用百分比
+    "floors": [],   # [{id, name, file}]
+    "markers": [],  # [{kind: "di"/"do", ch, floor, x: 0~100, y: 0~100}]
 }
 LIST_LENS = {"di_names": DI_COUNT, "di_tts_on": DI_COUNT, "di_tts_off": DI_COUNT,
              "do_names": DO_COUNT, "do_tts_on": DO_COUNT, "do_tts_off": DO_COUNT,
              "di_icons": DI_COUNT, "do_icons": DO_COUNT}
+FLOOR_DIR = os.path.join(DATA_DIR, "floors")
+FLOOR_ID_RE = re.compile(r"[a-z0-9]{8,32}")
+FLOOR_FILE_RE = re.compile(r"[a-z0-9]{8,32}\.(png|jpg|webp)")
+MAX_FLOOR_BYTES = 15 * 1024 * 1024
 BOOL_LENS = {"di_enabled": DI_COUNT, "do_enabled": DO_COUNT}
 ICONS = {"fan", "light", "door", "pump", "alarm", "ac", "plug", "sensor", "smoke", "water",
          "gate", "motion", "power", "temp", "camera", "valve"}
@@ -106,6 +114,28 @@ def validate_config(new):
             raise HTTPException(400, f"排程格式錯誤: {r}")
         rules.append({"channel": ch, "action": r["action"], "time": f"{hh:02d}:{mm:02d}", "days": days})
     cfg["schedules"] = rules
+    floors = []
+    for f in cfg["floors"]:
+        try:
+            fid, fname = str(f["id"]), str(f["file"])
+            assert FLOOR_ID_RE.fullmatch(fid) and FLOOR_FILE_RE.fullmatch(fname)
+            floors.append({"id": fid, "name": str(f.get("name") or fid)[:20], "file": fname})
+        except (KeyError, TypeError, AssertionError):
+            raise HTTPException(400, f"樓層格式錯誤: {f}")
+    cfg["floors"] = floors
+    fids = {f["id"] for f in floors}
+    markers = []
+    for m in cfg["markers"]:
+        try:
+            kind, ch = m["kind"], int(m["ch"])
+            assert kind in ("di", "do") and 0 <= ch < (DI_COUNT if kind == "di" else DO_COUNT)
+            if m["floor"] not in fids:
+                continue  # 樓層已刪除，標記一併丟掉
+            x, y = min(max(float(m["x"]), 0), 100), min(max(float(m["y"]), 0), 100)
+            markers.append({"kind": kind, "ch": ch, "floor": m["floor"], "x": round(x, 2), "y": round(y, 2)})
+        except (KeyError, TypeError, ValueError, AssertionError):
+            raise HTTPException(400, f"標記格式錯誤: {m}")
+    cfg["markers"] = markers
     cfg["title"] = str(cfg["title"])[:100]
     cfg["theme"] = "dark" if cfg["theme"] == "dark" else "light"
     return cfg
@@ -347,6 +377,65 @@ async def api_do(ch: int, req: Request):
     if not await S.set_do(ch, value, "手動"):
         raise HTTPException(502, "寫入失敗，請確認連線")
     return {"ok": True}
+
+
+def _image_ext(head: bytes):
+    if head.startswith(b"\x89PNG\r\n\x1a\n"):
+        return "png"
+    if head.startswith(b"\xff\xd8\xff"):
+        return "jpg"
+    if head[:4] == b"RIFF" and head[8:12] == b"WEBP":
+        return "webp"
+    return None
+
+
+@app.post("/api/floors", dependencies=[Depends(auth)])
+async def upload_floor(req: Request, name: str = "樓層"):
+    """上傳平面圖：body 直接是圖檔位元組（png/jpg/webp）。圖存 DATA_DIR/floors，不進 git。"""
+    body = await req.body()
+    if len(body) > MAX_FLOOR_BYTES:
+        raise HTTPException(413, "圖檔超過 15MB")
+    ext = _image_ext(body[:16])
+    if not ext:
+        raise HTTPException(400, "只接受 PNG / JPG / WebP")
+    fid = secrets.token_hex(6)
+    os.makedirs(FLOOR_DIR, exist_ok=True)
+    with open(os.path.join(FLOOR_DIR, f"{fid}.{ext}"), "wb") as f:
+        f.write(body)
+    cfg = dict(S.cfg)
+    cfg["floors"] = S.cfg["floors"] + [{"id": fid, "name": name[:20] or "樓層", "file": f"{fid}.{ext}"}]
+    cfg = validate_config(cfg)
+    save_config(cfg)
+    S.cfg = cfg
+    S.log(f"新增平面圖「{name}」")
+    await S.broadcast({"type": "config", "config": cfg})
+    return cfg
+
+
+@app.delete("/api/floors/{fid}", dependencies=[Depends(auth)])
+async def delete_floor(fid: str):
+    f = next((x for x in S.cfg["floors"] if x["id"] == fid), None)
+    if not f:
+        raise HTTPException(404)
+    cfg = dict(S.cfg)
+    cfg["floors"] = [x for x in S.cfg["floors"] if x["id"] != fid]
+    cfg = validate_config(cfg)  # 該樓層的標記一起清掉
+    save_config(cfg)
+    S.cfg = cfg
+    try:
+        os.remove(os.path.join(FLOOR_DIR, f["file"]))
+    except OSError:
+        pass
+    S.log(f"刪除平面圖「{f['name']}」")
+    await S.broadcast({"type": "config", "config": cfg})
+    return cfg
+
+
+@app.get("/floors/{fname}", dependencies=[Depends(auth)])
+async def floor_image(fname: str):
+    if not FLOOR_FILE_RE.fullmatch(fname) or not os.path.exists(os.path.join(FLOOR_DIR, fname)):
+        raise HTTPException(404)
+    return FileResponse(os.path.join(FLOOR_DIR, fname), headers={"Cache-Control": "private, max-age=86400"})
 
 
 async def _probe(ip):

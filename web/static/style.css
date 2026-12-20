@@ -206,3 +206,7 @@ body.dark .bldg .shell, body.dark .bldg .gf { border-color:rgba(120,180,230,.35)
   .ov .otag { font-size:11px; padding:3px 6px; }
   .floor-iso { width:88vw; }
 }
+
+/* 右下角版本號 */
+.ver-tag { position:fixed; right:8px; bottom:6px; font-size:11px; color:var(--muted,#888); opacity:.7; pointer-events:none; z-index:50; }
+body { padding-bottom:22px; }

@@ -11,6 +11,10 @@ import os
 import re
 import secrets
 import socket
+
+# 後端版本：改後端就手動加；BUILD 由 GitHub Actions 帶入 commit 短碼
+APP_VERSION = "1.4.0"
+APP_BUILD = os.environ.get("APP_BUILD", "dev")[:7]
 from contextlib import asynccontextmanager
 
 from fastapi import Depends, FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
@@ -338,6 +342,11 @@ class NoCacheStatic(StaticFiles):
 
 
 app.mount("/static", NoCacheStatic(directory=STATIC_DIR), name="static")
+
+
+@app.get("/api/version")
+async def get_version(_=Depends(auth)):
+    return {"version": APP_VERSION, "build": APP_BUILD}
 
 
 @app.get("/api/config", dependencies=[Depends(auth)])

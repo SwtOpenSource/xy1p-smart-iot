@@ -126,8 +126,16 @@
   <div class="dlg-btns"><button id="floorClose">關閉</button></div>
 </dialog>
 
+<div id="verTag" class="ver-tag" title="前端／後端版本"></div>
 <script src="/static/icons.js"></script>
 <script src="/static/app.js"></script>
 <script src="/static/map.js"></script>
+<script>
+// 前端版本：改前端就手動加
+const FE_VERSION = "1.4.0";
+fetch(location.origin + "/api/version").then((r) => r.json()).then((v) =>
+  $("verTag").textContent = `前端 v${FE_VERSION}・後端 v${v.version} (${v.build})`
+).catch(() => ($("verTag").textContent = `前端 v${FE_VERSION}・後端 ?`));
+</script>
 </body>
 </html>

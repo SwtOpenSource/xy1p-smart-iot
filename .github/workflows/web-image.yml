@@ -23,6 +23,7 @@ jobs:
           context: web
           push: true
           platforms: linux/amd64
+          build-args: APP_BUILD=${{ github.sha }}
           tags: |
             ghcr.io/swtopensource/xy1p-smart-iot-web:latest
             ghcr.io/swtopensource/xy1p-smart-iot-web:${{ github.sha }}

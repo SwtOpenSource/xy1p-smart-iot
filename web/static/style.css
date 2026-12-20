@@ -178,3 +178,20 @@ body.dark .bldg .shell, body.dark .bldg .gf { border-color:rgba(120,180,230,.35)
 .drag-ghost { position:fixed; z-index:1000; pointer-events:none; opacity:.85; }
 .drag-ghost .pin-body { transform:translate(-50%,-50%); }
 .floor-flat.drop-ok { outline:3px solid var(--accent) !important; background:rgba(0,103,192,.05); }
+
+/* 節點卡片 */
+.node-dlg { width:min(360px,92vw); }
+.node-head { display:flex; align-items:center; gap:12px; margin-bottom:12px; }
+.node-head .dotc { width:44px; height:44px; border-radius:50%; display:grid; place-items:center; background:var(--chip,#eef1f5); }
+.node-head .dotc .ico { width:24px; height:24px; }
+.node-head.on .dotc { background:#1f9d55; color:#fff; }
+.node-head small { display:block; color:var(--muted,#888); font-size:12px; }
+.node-st { margin-left:auto; font-size:12px; padding:3px 8px; border-radius:99px; background:var(--chip,#eef1f5); }
+.node-head.on .node-st { background:#e3f6ea; color:#1f9d55; }
+.node-steps { list-style:none; padding:0; margin:0 0 10px; display:grid; gap:6px; }
+.node-steps li { display:flex; align-items:center; gap:8px; font-size:14px; }
+.node-steps li span { width:20px; height:20px; border-radius:50%; display:grid; place-items:center; font-size:12px; font-weight:700; flex:none; }
+.node-steps li.ok span { background:#e3f6ea; color:#1f9d55; }
+.node-steps li.todo span { background:#fdecec; color:#d33; }
+.node-steps li button { margin-left:auto; }
+.node-act { display:flex; gap:8px; } .node-act button { flex:1; padding:10px; }

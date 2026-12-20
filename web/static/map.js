@@ -154,9 +154,37 @@ function placeOverlay() {
 }
 window.addEventListener("resize", () => requestAnimationFrame(placeOverlay));
 
+// ---- 節點卡片：顯示狀態，沒設定好就告訴使用者下一步 ----
+let nodeCur = null;
+function openNode(m) { nodeCur = m; renderNode(); $("nodeDlg").showModal(); }
+function renderNode() {
+  const m = nodeCur; if (!m) return;
+  const k = m.kind, i = m.ch, name = chName(k, i);
+  const named = !new RegExp(`^${k.toUpperCase()}${i}$`).test(name);
+  const conn = !!st.connected, on = !!(k === "do" ? st.do : st.di)[i];
+  const step = (ok, txt, btn) => `<li class="${ok ? "ok" : "todo"}"><span>${ok ? "✓" : "!"}</span>${txt}${!ok && btn ? btn : ""}</li>`;
+  let act = "";
+  if (!conn) act = `<p class="hint">設定完成並連線測通後，這裡就能${k === "do" ? "直接開關設備" : "看到即時狀態"}。</p>`;
+  else if (k === "do") act = `<div class="node-act"><button class="primary" data-set="1" ${on ? "disabled" : ""}>開啟</button><button data-set="0" ${on ? "" : "disabled"}>關閉</button></div>`;
+  else act = `<p class="hint">DI 是感測輸入（例如門磁、煙感），只能顯示狀態，不能從這裡開關。</p>`;
+  $("nodeBody").innerHTML = `
+    <div class="node-head ${k} ${conn && on ? "on" : ""}"><div class="dotc">${iconSvg(cfg[k + "_icons"][i])}</div>
+      <div><b>${esc(name)}</b><small>${k.toUpperCase()}${i}・${cfg.floors.find((f) => f.id === m.floor)?.name || ""}</small></div>
+      <span class="node-st">${!conn ? "未連線" : on ? (k === "do" ? "運轉中" : "ON") : (k === "do" ? "已停止" : "OFF")}</span></div>
+    <ol class="node-steps">
+      ${step(named, "節點已命名、選好圖示", `<button class="small" id="nodeSet">設定節點</button>`)}
+      ${step(conn, conn ? `模組已連線 ${esc(st.ip || "")}` : "模組尚未連線測通", `<button class="small" id="nodeConn">連線設定</button>`)}
+    </ol>${act}`;
+  $("nodeSet")?.addEventListener("click", () => { $("nodeDlg").close(); editChannel(k, i, true); });
+  $("nodeConn")?.addEventListener("click", () => { $("nodeDlg").close(); $("connPanel").hidden = false; $("connPanel").scrollIntoView({ behavior: "smooth" }); $("ip").focus(); });
+  $("nodeBody").querySelectorAll("[data-set]").forEach((b) => (b.onclick = () => toggleDo(i)));
+}
+$("nodeClose").onclick = () => $("nodeDlg").close();
+
 function goFloor(f) { mapFloor = f; localStorage.setItem("mapFloor", f); renderMap(); }
 
 function renderMapState() {
+  if ($("nodeDlg").open) renderNode();
   if (!cfg || !cfg.floors.length) return;
   document.querySelectorAll("#mapStage .pin").forEach((el) => {
     const m = markersNow()[+el.dataset.mi]; if (!m) return;
@@ -177,11 +205,7 @@ function bindPins() {
       el.querySelector(".pin-body").onclick = (ev) => {
         if (bldg) return;           // 總覽點節點＝點樓層（交給 slab）
         ev.stopPropagation();
-        const m = cfg.markers[mi];
-        if (m.kind !== "do") return;
-        if (!st.connected) return alert("尚未連線模組");
-        const on = !!st.do[m.ch];
-        if (confirm(`要${on ? "關閉" : "開啟"}「${chName("do", m.ch)}」嗎？`)) toggleDo(m.ch);
+        openNode(cfg.markers[mi]);
       };
       return;
     }

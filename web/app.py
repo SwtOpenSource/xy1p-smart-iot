@@ -47,12 +47,20 @@ DEFAULT_CONFIG = {
     "di_tts_off": [f"DI{i} 已關閉" for i in range(DI_COUNT)],
     "do_tts_on": [f"DO{i} 已開啟" for i in range(DO_COUNT)],
     "do_tts_off": [f"DO{i} 已關閉" for i in range(DO_COUNT)],
+    "di_icons": ["sensor"] * DI_COUNT,
+    "do_icons": ["fan"] * DO_COUNT,
+    "di_enabled": [True] * DI_COUNT,  # 沒接線的通道可以隱藏
+    "do_enabled": [True] * DO_COUNT,
     "tts_enabled": True,
     "theme": "light",
     "schedules": [],  # [{channel: 0/1, action: "on"/"off", time: "HH:MM", days: [0..6]}]
 }
 LIST_LENS = {"di_names": DI_COUNT, "di_tts_on": DI_COUNT, "di_tts_off": DI_COUNT,
-             "do_names": DO_COUNT, "do_tts_on": DO_COUNT, "do_tts_off": DO_COUNT}
+             "do_names": DO_COUNT, "do_tts_on": DO_COUNT, "do_tts_off": DO_COUNT,
+             "di_icons": DI_COUNT, "do_icons": DO_COUNT}
+BOOL_LENS = {"di_enabled": DI_COUNT, "do_enabled": DO_COUNT}
+ICONS = {"fan", "light", "door", "pump", "alarm", "ac", "plug", "sensor", "smoke", "water",
+         "gate", "motion", "power", "temp", "camera", "valve"}
 
 
 def load_config():
@@ -64,7 +72,7 @@ def load_config():
             cfg.update({k: v for k, v in saved.items() if k in cfg})
         except (OSError, json.JSONDecodeError):
             pass
-    for k, n in LIST_LENS.items():
+    for k, n in {**LIST_LENS, **BOOL_LENS}.items():
         if not isinstance(cfg.get(k), list) or len(cfg[k]) != n:
             cfg[k] = DEFAULT_CONFIG[k]
     return cfg
@@ -79,6 +87,12 @@ def validate_config(new):
         if not isinstance(cfg[k], list) or len(cfg[k]) != n:
             raise HTTPException(400, f"{k} 必須是 {n} 筆")
         cfg[k] = [str(x)[:100] for x in cfg[k]]
+    for k in ("di_icons", "do_icons"):
+        cfg[k] = [x if x in ICONS else DEFAULT_CONFIG[k][0] for x in cfg[k]]
+    for k, n in BOOL_LENS.items():
+        if not isinstance(cfg[k], list) or len(cfg[k]) != n:
+            raise HTTPException(400, f"{k} 必須是 {n} 筆")
+        cfg[k] = [bool(x) for x in cfg[k]]
     rules = []
     for r in cfg["schedules"]:
         try:

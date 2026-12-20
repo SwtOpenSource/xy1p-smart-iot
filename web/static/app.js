@@ -1,5 +1,6 @@
 const WD = ["一", "二", "三", "四", "五", "六", "日"];
 let cfg = null, st = { connected: false, di: [], do: [] };
+const busy = new Set();
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 
@@ -12,54 +13,94 @@ async function api(method, url, body) {
 }
 const status = (t) => { $("status").textContent = t; };
 
-// ---- 語音：瀏覽器 Web Speech API，是否播報存在這台電腦（localStorage）----
+// ---- 語音：瀏覽器 Web Speech API，開關存在這台裝置（localStorage）----
 const ttsLocal = () => localStorage.getItem("tts") !== "0";
-function speak(text) {
-  if (!ttsLocal() || !("speechSynthesis" in window)) return;
+function speak(text, force = false) {
+  if ((!force && !ttsLocal()) || !text) return true;
+  if (!("speechSynthesis" in window)) return false;
   const u = new SpeechSynthesisUtterance(text);
   u.lang = "zh-TW";
-  const v = speechSynthesis.getVoices().find((v) => v.lang.replace("_", "-").startsWith("zh-TW"));
+  const vs = speechSynthesis.getVoices();
+  const v = vs.find((v) => /zh[-_]TW/i.test(v.lang)) || vs.find((v) => /^zh/i.test(v.lang));
   if (v) u.voice = v;
+  speechSynthesis.cancel(); // iOS 有時卡在暫停狀態
   speechSynthesis.speak(u);
+  return true;
 }
+if ("speechSynthesis" in window) speechSynthesis.getVoices(); // 預載語音清單
+$("ttsTest").onclick = () => {
+  // 手機／平板要使用者先點一下才能出聲，這顆按鈕同時當解鎖
+  if (!speak("語音播報測試，聽得到代表這台裝置可以播報", true)) {
+    alert("這個瀏覽器不支援語音播報");
+    return;
+  }
+  const vs = speechSynthesis.getVoices();
+  status(vs.some((v) => /^zh/i.test(v.lang)) ? "已送出測試語音" : "已送出測試語音（這台裝置沒有中文語音，可能用英文發音或沒聲音，請到系統設定安裝中文語音）");
+};
 
 function applyTheme() { document.body.classList.toggle("dark", (localStorage.getItem("theme") || cfg.theme) === "dark"); }
+
+function devCard(kind, i) {
+  const icon = cfg[kind + "_icons"][i];
+  const ctl = kind === "do" ? `<button class="switch" id="sw${i}" data-ch="${i}" aria-label="開關"></button>` : "";
+  return `<div class="dev ${kind}" id="${kind}${i}">
+    <div class="ico-wrap">${iconSvg(icon)}</div>
+    <div class="meta"><div class="name">${esc(cfg[kind + "_names"][i])}</div><div class="st"></div><div class="ch">${kind.toUpperCase()}${i}</div></div>
+    ${ctl}<button class="edit" data-kind="${kind}" data-i="${i}" title="編輯">✎</button></div>`;
+}
 
 function renderStatic() {
   document.title = $("title").textContent = cfg.title;
   $("prefix").value ||= cfg.scan_prefix;
   if (!st.connected) $("ip").value ||= cfg.ip;
-  $("diList").innerHTML = cfg.di_names.map((n, i) => `<div class="di"><span class="dot" id="di${i}"></span><span>${esc(n)}</span></div>`).join("");
-  $("doList").innerHTML = cfg.do_names.map((n, i) =>
-    `<div class="do"><span class="dot" id="dol${i}"></span><span class="name">${esc(n)}</span><button id="dob${i}" data-ch="${i}">開啟</button></div>`).join("");
-  document.querySelectorAll("#doList button").forEach((b) => (b.onclick = () => toggleDo(+b.dataset.ch)));
+  const idx = (kind) => cfg[kind + "_names"].map((_, i) => i).filter((i) => cfg[kind + "_enabled"][i]);
+  $("doList").innerHTML = idx("do").map((i) => devCard("do", i)).join("") || `<p class="hint">沒有顯示中的 DO，請到「設備設定」開啟。</p>`;
+  $("diList").innerHTML = idx("di").map((i) => devCard("di", i)).join("") || `<p class="hint">沒有顯示中的 DI。</p>`;
+  document.querySelectorAll(".switch").forEach((b) => (b.onclick = () => toggleDo(+b.dataset.ch)));
+  document.querySelectorAll(".dev .edit").forEach((b) => (b.onclick = () => editChannel(b.dataset.kind, +b.dataset.i, true)));
   applyTheme();
   renderState();
 }
 
 function renderState() {
-  $("connDot").className = "dot" + (st.connected ? " on" : "");
+  $("connChip").textContent = st.connected ? `已連線 ${st.ip}` : "未連線";
+  $("connChip").className = "chip" + (st.connected ? " ok" : "");
   $("connBtn").textContent = st.connected ? "斷線" : "連線";
   $("ip").disabled = st.connected;
   if (st.connected) $("ip").value = st.ip;
   $("scanBtn").disabled = st.scanning;
+  $("banner").hidden = st.connected;
+  $("banner").innerHTML = `無法連到模組 ${esc(cfg?.ip || "")}，設備狀態不是即時的。<button id="bannerFix">連線設定</button>`;
+  $("bannerFix").onclick = () => { $("connPanel").hidden = false; $("ip").focus(); };
   if (!cfg) return;
-  cfg.di_names.forEach((_, i) => { const d = $("di" + i); if (d) d.className = "dot" + (st.di[i] ? " on" : ""); });
+  let doOn = 0, diOn = 0, doN = 0, diN = 0;
   cfg.do_names.forEach((_, i) => {
-    const on = !!st.do[i], b = $("dob" + i);
-    if (!b) return;
-    $("dol" + i).className = "dot" + (on ? " doon" : "");
-    b.textContent = on ? "關閉" : "開啟";
-    b.className = on ? "" : "accent";
-    b.disabled = !st.connected;
+    const el = $("do" + i); if (!el) return;
+    const on = !!st.do[i]; doN++; if (on) doOn++;
+    el.classList.toggle("on", on); el.classList.toggle("offline", !st.connected);
+    el.querySelector(".st").textContent = !st.connected ? "未連線" : on ? "運轉中" : "已停止";
+    const icon = el.querySelector(".ico"); icon.classList.toggle("spin", on && cfg.do_icons[i] === "fan");
+    const sw = $("sw" + i); sw.classList.toggle("on", on); sw.classList.toggle("busy", busy.has(i)); sw.disabled = !st.connected || busy.has(i);
   });
+  cfg.di_names.forEach((_, i) => {
+    const el = $("di" + i); if (!el) return;
+    const on = !!st.di[i]; diN++; if (on) diOn++;
+    el.classList.toggle("on", on); el.classList.toggle("offline", !st.connected);
+    el.querySelector(".st").textContent = !st.connected ? "—" : on ? "ON" : "OFF";
+  });
+  $("doSum").textContent = st.connected ? `${doOn} / ${doN} 運轉中` : "";
+  $("diSum").textContent = st.connected ? `${diOn} / ${diN} ON` : "";
 }
 
 async function toggleDo(ch) {
+  busy.add(ch); renderState();
   try { await api("POST", `/api/do/${ch}`, { on: !st.do[ch] }); }
-  catch (e) { alert(`${cfg.do_names[ch]} 寫入失敗：${e.message}`); }
+  catch (e) { alert(`${cfg.do_names[ch]} 切換失敗：${e.message}`); }
+  finally { busy.delete(ch); renderState(); }
 }
 
+// ---- 連線 ----
+$("connToggle").onclick = () => { $("connPanel").hidden = !$("connPanel").hidden; };
 $("connBtn").onclick = async () => {
   try {
     if (st.connected) { await api("POST", "/api/disconnect"); status("已斷線（已停用自動重連，重新連線後恢復）"); }
@@ -71,13 +112,12 @@ $("connBtn").onclick = async () => {
     }
   } catch (e) { status(e.message); }
 };
-
 $("scanBtn").onclick = async () => {
-  $("scanResult").textContent = "掃描中…";
+  $("scanResult").textContent = "掃描中…（約數秒）";
   try {
     const r = await api("POST", "/api/scan", { prefix: $("prefix").value.trim() });
     $("scanResult").innerHTML = r.found.length
-      ? "找到：" + r.found.map((ip) => `<a href="#" data-ip="${esc(ip)}">${esc(ip)}</a>`).join("、")
+      ? "找到：" + r.found.map((ip) => `<a href="#" data-ip="${esc(ip)}">${esc(ip)}</a>`).join("、") + "（點一下帶入）"
       : "沒有找到開 502 port 的設備";
     document.querySelectorAll("#scanResult a").forEach((a) => (a.onclick = (ev) => { ev.preventDefault(); if (!st.connected) $("ip").value = a.dataset.ip; }));
   } catch (e) { $("scanResult").textContent = e.message; }
@@ -118,23 +158,73 @@ $("rAdd").onclick = async () => {
 };
 $("schedClose").onclick = () => $("schedDlg").close();
 
-// ---- 設定 ----
+// ---- 設備設定（草稿 draft，按儲存才送出）----
+let draft = null;
+function renderSetLists() {
+  const item = (kind, i) => `<div class="ch-item ${draft[kind + "_enabled"][i] ? "" : "hidden-ch"}" data-kind="${kind}" data-i="${i}">
+    ${iconSvg(draft[kind + "_icons"][i])}<div class="nm">${esc(draft[kind + "_names"][i])}<small>${kind.toUpperCase()}${i}・${ICONS[draft[kind + "_icons"][i]]?.label || ""}</small></div>
+    <label class="chk" onclick="event.stopPropagation()"><input type="checkbox" ${draft[kind + "_enabled"][i] ? "checked" : ""} data-en="${kind}" data-i="${i}">顯示</label></div>`;
+  $("setDo").innerHTML = draft.do_names.map((_, i) => item("do", i)).join("");
+  $("setDi").innerHTML = draft.di_names.map((_, i) => item("di", i)).join("");
+  document.querySelectorAll(".ch-item").forEach((el) => (el.onclick = () => editChannel(el.dataset.kind, +el.dataset.i, false)));
+  document.querySelectorAll("[data-en]").forEach((x) => (x.onchange = () => { draft[x.dataset.en + "_enabled"][+x.dataset.i] = x.checked; renderSetLists(); }));
+}
 $("setBtn").onclick = () => {
+  draft = JSON.parse(JSON.stringify(cfg));
   $("sTitle").value = cfg.title; $("sPrefix").value = cfg.scan_prefix; $("sAuto").checked = cfg.auto_connect;
-  const row = (kind, i) => `<tr><td>${kind.toUpperCase()}${i}</td>
-    <td><input data-k="${kind}_names" data-i="${i}" value="${esc(cfg[kind + "_names"][i])}"></td>
-    <td><input data-k="${kind}_tts_on" data-i="${i}" value="${esc(cfg[kind + "_tts_on"][i])}"></td>
-    <td><input data-k="${kind}_tts_off" data-i="${i}" value="${esc(cfg[kind + "_tts_off"][i])}"></td></tr>`;
-  $("setBody").innerHTML = cfg.di_names.map((_, i) => row("di", i)).join("") + cfg.do_names.map((_, i) => row("do", i)).join("");
+  renderSetLists();
   $("setDlg").showModal();
 };
 $("setSave").onclick = async () => {
-  const n = JSON.parse(JSON.stringify(cfg));
-  n.title = $("sTitle").value.trim() || cfg.title; n.scan_prefix = $("sPrefix").value.trim(); n.auto_connect = $("sAuto").checked;
-  $("setBody").querySelectorAll("input").forEach((x) => (n[x.dataset.k][+x.dataset.i] = x.value));
-  try { cfg = await api("PUT", "/api/config", n); renderStatic(); $("setDlg").close(); } catch (e) { alert(e.message); }
+  draft.title = $("sTitle").value.trim() || cfg.title; draft.scan_prefix = $("sPrefix").value.trim(); draft.auto_connect = $("sAuto").checked;
+  try { cfg = await api("PUT", "/api/config", draft); renderStatic(); $("setDlg").close(); } catch (e) { alert(e.message); }
 };
 $("setClose").onclick = () => $("setDlg").close();
+
+// ---- 單一通道編輯（名稱／圖示／播報文字／顯示）----
+let chCtx = null;
+function editChannel(kind, i, direct) {
+  // direct=true：從主畫面點 ✎，套用後直接存；false：在設備設定裡，改草稿
+  const src = direct ? JSON.parse(JSON.stringify(cfg)) : draft;
+  chCtx = { kind, i, direct, src, icon: src[kind + "_icons"][i] };
+  $("chTitle").textContent = `編輯 ${kind.toUpperCase()}${i}`;
+  $("chName").value = src[kind + "_names"][i];
+  $("chOn").value = src[kind + "_tts_on"][i];
+  $("chOff").value = src[kind + "_tts_off"][i];
+  $("chEn").checked = src[kind + "_enabled"][i];
+  renderIconGrid();
+  $("chDlg").showModal();
+}
+function renderIconGrid() {
+  $("iconGrid").innerHTML = Object.entries(ICONS).map(([k, v]) =>
+    `<button type="button" class="icon-opt ${k === chCtx.icon ? "sel" : ""}" data-k="${k}">${iconSvg(k)}${esc(v.label)}</button>`).join("");
+  $("iconGrid").querySelectorAll(".icon-opt").forEach((b) => (b.onclick = () => {
+    const oldLabel = ICONS[chCtx.icon]?.label;
+    chCtx.icon = b.dataset.k;
+    // 名稱還是預設值（DI0 / DO1 / 舊圖示名稱）就順便帶入新圖示名稱
+    const nm = $("chName").value.trim();
+    if (!nm || /^D[IO]\d+$/.test(nm) || nm === oldLabel) $("chName").value = ICONS[chCtx.icon].label;
+    renderIconGrid();
+  }));
+}
+$("chOnTest").onclick = () => speak($("chOn").value, true);
+$("chOffTest").onclick = () => speak($("chOff").value, true);
+$("chOk").onclick = async () => {
+  const { kind, i, direct, src } = chCtx;
+  const oldName = src[kind + "_names"][i], name = $("chName").value.trim() || `${kind.toUpperCase()}${i}`;
+  src[kind + "_names"][i] = name;
+  src[kind + "_icons"][i] = chCtx.icon;
+  src[kind + "_enabled"][i] = $("chEn").checked;
+  // 播報文字若還是「舊名稱 已開啟」的預設句，跟著改名
+  const on = $("chOn").value, off = $("chOff").value;
+  src[kind + "_tts_on"][i] = on === `${oldName} 已開啟` ? `${name} 已開啟` : on;
+  src[kind + "_tts_off"][i] = off === `${oldName} 已關閉` ? `${name} 已關閉` : off;
+  if (direct) {
+    try { cfg = await api("PUT", "/api/config", src); renderStatic(); } catch (e) { return alert(e.message); }
+  } else renderSetLists();
+  $("chDlg").close();
+};
+$("chCancel").onclick = () => $("chDlg").close();
 
 // ---- 即時更新 ----
 function addLog(line) {

@@ -8,44 +8,46 @@
 </head>
 <body>
 <header>
-  <h1 id="title">ADAM-6051 DI/DO 控制</h1>
+  <div class="hdr-left">
+    <h1 id="title">ADAM-6051 DI/DO 控制</h1>
+    <span id="connChip" class="chip">未連線</span>
+  </div>
   <div class="hdr-btns">
-    <label class="chk"><input type="checkbox" id="tts"> 語音播報</label>
-    <button id="themeBtn" class="ghost">🌓</button>
+    <label class="chk" title="這台裝置是否播報語音"><input type="checkbox" id="tts"> 語音播報</label>
+    <button id="ttsTest" class="ghost" title="測試這台裝置能不能出聲（手機／平板請先按一次）">🔊 測試</button>
+    <button id="themeBtn" class="ghost" title="切換亮/暗色">🌓</button>
+    <button id="connToggle" class="ghost">連線設定</button>
     <button id="schedBtn" class="ghost">排程</button>
-    <button id="setBtn" class="ghost">設定</button>
+    <button id="setBtn" class="ghost">設備設定</button>
   </div>
 </header>
 
-<section class="card conn">
-  <span id="connDot" class="dot"></span>
+<section id="connPanel" class="card conn" hidden>
   <input id="ip" placeholder="模組 IP，例如 192.168.186.78">
   <button id="connBtn" class="accent">連線</button>
+  <span class="sep"></span>
   <input id="prefix" placeholder="掃描網段，例如 192.168.186." class="narrow">
   <button id="scanBtn">掃描</button>
   <span id="scanResult"></span>
 </section>
 
-<div class="grid">
-  <section class="card">
-    <h2>DI 狀態</h2>
-    <div id="diList" class="di-list"></div>
-  </section>
-  <section class="card">
-    <h2>DO 控制</h2>
-    <div id="doList" class="do-list"></div>
-  </section>
-</div>
+<div id="banner" class="banner" hidden></div>
 
-<section class="card">
-  <h2>操作記錄</h2>
+<h2 class="sec">設備控制 <small id="doSum"></small></h2>
+<div id="doList" class="dev-grid do-grid"></div>
+
+<h2 class="sec">感測狀態 <small id="diSum"></small></h2>
+<div id="diList" class="dev-grid di-grid"></div>
+
+<details class="card logcard">
+  <summary>操作記錄</summary>
   <pre id="log"></pre>
-</section>
+</details>
 <div id="status" class="status"></div>
 
 <dialog id="schedDlg">
   <h2>排程設定</h2>
-  <table><thead><tr><th>DO</th><th>動作</th><th>時間</th><th>星期</th><th></th></tr></thead><tbody id="schedBody"></tbody></table>
+  <table><thead><tr><th>設備</th><th>動作</th><th>時間</th><th>星期</th><th></th></tr></thead><tbody id="schedBody"></tbody></table>
   <fieldset>
     <legend>新增排程</legend>
     <select id="rCh"></select>
@@ -59,16 +61,34 @@
 </dialog>
 
 <dialog id="setDlg">
-  <h2>設定</h2>
-  <label>程式標題 <input id="sTitle"></label>
-  <label>預設掃描網段 <input id="sPrefix"></label>
-  <label class="chk"><input type="checkbox" id="sAuto"> 服務啟動／斷線時自動連線預設 IP</label>
-  <div class="scroll">
-    <table><thead><tr><th>通道</th><th>名稱</th><th>開啟時播報</th><th>關閉時播報</th></tr></thead><tbody id="setBody"></tbody></table>
+  <h2>設備設定</h2>
+  <div class="row2">
+    <label>畫面標題 <input id="sTitle"></label>
+    <label>預設掃描網段 <input id="sPrefix"></label>
   </div>
+  <label class="chk"><input type="checkbox" id="sAuto"> 服務啟動／斷線時自動連線預設 IP</label>
+  <h3>輸出（DO）— 可控制的設備</h3>
+  <div id="setDo" class="ch-list"></div>
+  <h3>輸入（DI）— 感測／狀態</h3>
+  <div id="setDi" class="ch-list"></div>
+  <p class="hint">關閉「顯示」的通道不會出現在主畫面（例如沒接線的 DI）。點圖示或名稱可編輯。</p>
   <div class="dlg-btns"><button id="setSave" class="accent">儲存</button><button id="setClose">取消</button></div>
 </dialog>
 
+<dialog id="chDlg">
+  <h2 id="chTitle">編輯通道</h2>
+  <label>名稱 <input id="chName" maxlength="30"></label>
+  <div class="lbl">圖示</div>
+  <div id="iconGrid" class="icon-grid"></div>
+  <div class="row2">
+    <div><label>開啟時播報 <input id="chOn"></label><button type="button" class="ghost small" id="chOnTest">🔊 試聽</button></div>
+    <div><label>關閉時播報 <input id="chOff"></label><button type="button" class="ghost small" id="chOffTest">🔊 試聽</button></div>
+  </div>
+  <label class="chk"><input type="checkbox" id="chEn"> 顯示在主畫面</label>
+  <div class="dlg-btns"><button id="chOk" class="accent">套用</button><button id="chCancel">取消</button></div>
+</dialog>
+
+<script src="/static/icons.js"></script>
 <script src="/static/app.js"></script>
 </body>
 </html>

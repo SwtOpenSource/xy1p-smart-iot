@@ -107,20 +107,27 @@ function renderMap() {
   stage.style.setProperty("--rz", mapRz + "deg");
   stage.classList.toggle("flat", single && view === "2d");
   if (!single) {
-    // 大樓總覽：第一個樓層在最上面
-    const n = floors.length, gap = n > 4 ? 110 : 140;
+    // 大樓總覽：第一個樓層在最上面；外面罩一層玻璃外殼
+    const n = floors.length, gap = n > 4 ? 110 : 140, H = (n - 1) * gap + 70;
+    const anchors = (fid) => markersNow().map((m, mi) => (m.floor === fid ? `<i class="pa" data-mi="${mi}" style="left:${m.x}%;top:${m.y}%"></i>` : "")).join("");
     stage.innerHTML = `<div class="iso-wrap"><div class="iso bldg"><div class="shadow"></div>${floors.map((f, i) =>
-      `<div class="slab" data-f="${f.id}" style="--z:${(n - 1 - i) * gap}px;--t:8px">${slabHtml(f, `<span class="tag">${esc(f.name)}</span>${pinsOf(f.id)}`)}</div>`).join("")}</div></div>`;
+      `<div class="slab" data-f="${f.id}" style="--z:${(n - 1 - i) * gap}px;--t:8px">${slabHtml(f, `<span class="tag">${esc(f.name)}</span>${anchors(f.id)}`)}</div>`).join("")}
+      <div class="shell" style="--z:${(n - 1) * gap + 60}px;--h:${H}px"><div class="gf n"></div><div class="gf w"></div><div class="gf s"></div><div class="gf e"></div></div>
+      </div></div><div class="ov"></div>`;
     const bl = stage.querySelector(".bldg");
     bl.querySelectorAll(".slab").forEach((el) => {
       el.onclick = () => goFloor(el.dataset.f);
       el.onmouseenter = () => bl.classList.add("dimmed");
       el.onmouseleave = () => bl.classList.remove("dimmed");
+      el.addEventListener("transitionend", placeOverlay);
+      el.querySelector("img.base").addEventListener("load", placeOverlay);
       addWalls(el, floors.find((f) => f.id === el.dataset.f), 6, 2.5);
     });
+    bl.addEventListener("transitionend", placeOverlay);
     // 依堆疊高度把整棟往下挪，避免頂樓被切掉
     bl.style.marginTop = `${(n - 1) * gap * 0.5}px`;
     stage.querySelector(".iso-wrap").style.minHeight = `${380 + (n - 1) * gap * 0.62}px`;
+    requestAnimationFrame(placeOverlay);
   } else if (view === "3d") {
     stage.innerHTML = `<div class="iso-wrap"><div class="iso floor-iso pop"><div class="slab" style="--t:14px">${slabHtml(cur, pinsOf(cur.id))}</div></div></div>`;
     addWalls(stage.querySelector(".slab"), cur, 14, 2.5);
@@ -131,6 +138,22 @@ function renderMap() {
   if (editing) renderPalette();
   renderMapState();
 }
+// 大樓總覽的節點畫在最上層（2D 疊加），位置取自各樓板裡的錨點投影，下層節點不會被上層樓板擋住
+function placeOverlay() {
+  const stage = $("mapStage"), ov = stage.querySelector(".ov");
+  if (!ov) return;
+  const sr = stage.getBoundingClientRect();
+  const fname = (fid) => cfg.floors.find((f) => f.id === fid)?.name || "";
+  ov.innerHTML = [...stage.querySelectorAll(".pa")].map((a) => {
+    const r = a.getBoundingClientRect(), mi = +a.dataset.mi, m = markersNow()[mi];
+    return `<div class="pin ${m.kind} opin" data-mi="${mi}" data-f="${m.floor}" style="left:${r.left - sr.left}px;top:${r.top - sr.top}px">
+      <div class="pin-body"><div class="dotc">${iconSvg(cfg[m.kind + "_icons"][m.ch])}</div><div class="plabel">${esc(fname(m.floor))}・${esc(chName(m.kind, m.ch))}</div><div class="stem"></div></div></div>`;
+  }).join("");
+  ov.querySelectorAll(".opin").forEach((el) => (el.onclick = () => goFloor(el.dataset.f)));
+  renderMapState();
+}
+window.addEventListener("resize", () => requestAnimationFrame(placeOverlay));
+
 function goFloor(f) { mapFloor = f; localStorage.setItem("mapFloor", f); renderMap(); }
 
 function renderMapState() {
@@ -210,6 +233,7 @@ $("viewSeg").querySelectorAll("button").forEach((b) => (b.onclick = () => { mapV
 $("rotBtns").querySelectorAll("button").forEach((b) => (b.onclick = () => {
   mapRz += +b.dataset.r; localStorage.setItem("mapRz", mapRz);
   $("mapStage").style.setProperty("--rz", mapRz + "deg");
+  setTimeout(placeOverlay, 650);
 }));
 $("wallOn").onchange = async () => {
   const on = $("wallOn").checked, single = mapFloor !== "bldg";

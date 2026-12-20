@@ -150,3 +150,27 @@ body.dark .pin .dotc { background:#2b2f35; }
 .floor-row input[data-name] { flex:1; min-width:100px; }
 .floor-row .wr { font-size:12px; color:var(--muted); display:inline-flex; align-items:center; gap:4px; }
 .floor-row .wr input[type=range] { width:80px; }
+
+/* 玻璃外殼：四面半透明帷幕＋窗框格線，從最上層往下罩住整棟 */
+.bldg .shell { position:absolute; inset:-4%; transform:translateZ(var(--z)); transform-style:preserve-3d; pointer-events:none;
+  background:rgba(170,210,240,.10); border:1px solid rgba(110,160,210,.45); }
+.bldg .gf { position:absolute; pointer-events:none;
+  background:linear-gradient(180deg, rgba(190,225,250,.22), rgba(150,200,235,.10)),
+    repeating-linear-gradient(90deg, rgba(110,160,210,.35) 0 1px, transparent 1px 48px),
+    repeating-linear-gradient(0deg, rgba(110,160,210,.28) 0 1px, transparent 1px 36px);
+  border:1px solid rgba(110,160,210,.5); }
+.bldg .gf.n, .bldg .gf.s { left:0; width:100%; height:var(--h); transform-origin:top; transform:rotateX(-90deg); }
+.bldg .gf.n { top:0; } .bldg .gf.s { top:100%; }
+.bldg .gf.w, .bldg .gf.e { top:0; height:100%; width:var(--h); transform-origin:left; transform:rotateY(90deg); }
+.bldg .gf.w { left:0; } .bldg .gf.e { left:100%; }
+body.dark .bldg .shell, body.dark .bldg .gf { border-color:rgba(120,180,230,.35); }
+.bldg .pa { position:absolute; width:1px; height:1px; }
+
+/* 總覽節點疊加層 */
+.ov { position:absolute; inset:0; pointer-events:none; z-index:5; }
+.ov .pin { pointer-events:auto; }
+.ov .pin .dotc { width:28px; height:28px; } .ov .pin.do .dotc { width:32px; height:32px; }
+.ov .pin .dotc .ico { width:16px; height:16px; } .ov .pin.do .dotc .ico { width:19px; height:19px; }
+.ov .pin .plabel { font-size:11px; opacity:0; transition:opacity .2s; }
+.ov .pin:hover .plabel, .ov .pin.on .plabel { opacity:1; }
+.ov .pin .stem { height:18px; }

@@ -174,3 +174,7 @@ body.dark .bldg .shell, body.dark .bldg .gf { border-color:rgba(120,180,230,.35)
 .ov .pin .plabel { font-size:11px; opacity:0; transition:opacity .2s; }
 .ov .pin:hover .plabel, .ov .pin.on .plabel { opacity:1; }
 .ov .pin .stem { height:18px; }
+.palette button { touch-action:none; cursor:grab; }
+.drag-ghost { position:fixed; z-index:1000; pointer-events:none; opacity:.85; }
+.drag-ghost .pin-body { transform:translate(-50%,-50%); }
+.floor-flat.drop-ok { outline:3px solid var(--accent) !important; background:rgba(0,103,192,.05); }

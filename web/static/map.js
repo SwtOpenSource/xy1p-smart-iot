@@ -222,11 +222,50 @@ function renderPalette() {
     items.push(`<button data-k="${k}" data-i="${i}" class="${placed ? "placed" : ""} ${sel ? "sel" : ""}" ${placed ? 'title="這層已放置"' : ""}>${iconSvg(cfg[k + "_icons"][i])}${esc(n)}</button>`);
   }));
   $("palette").innerHTML = items.join("");
-  $("palette").querySelectorAll("button").forEach((b) => (b.onclick = () => {
-    if (b.classList.contains("placed")) return;
-    pick = { kind: b.dataset.k, ch: +b.dataset.i };
-    renderPalette();
-  }));
+  $("palette").querySelectorAll("button").forEach((b) => {
+    b.onclick = () => {
+      if (b.classList.contains("placed")) return;
+      pick = { kind: b.dataset.k, ch: +b.dataset.i };
+      renderPalette();
+    };
+    // 直接拖到樓層畫布上放置（滑鼠、觸控都可）
+    b.onpointerdown = (ev) => {
+      if (b.classList.contains("placed")) return;
+      const item = { kind: b.dataset.k, ch: +b.dataset.i };
+      const sx = ev.clientX, sy = ev.clientY;
+      let ghost = null;
+      const move = (e) => {
+        if (!ghost && Math.hypot(e.clientX - sx, e.clientY - sy) < 6) return;   // 小於 6px 當成點擊
+        if (!ghost) {
+          ghost = document.createElement("div");
+          ghost.className = `pin ${item.kind} drag-ghost`;
+          ghost.innerHTML = `<div class="pin-body"><div class="dotc">${iconSvg(cfg[item.kind + "_icons"][item.ch])}</div><div class="plabel">${esc(chName(item.kind, item.ch))}</div></div>`;
+          document.body.appendChild(ghost);
+        }
+        ghost.style.left = e.clientX + "px"; ghost.style.top = e.clientY + "px";
+        const plane = $("mapStage").querySelector(".floor-flat");
+        const r = plane.getBoundingClientRect();
+        plane.classList.toggle("drop-ok", e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom);
+      };
+      const up = (e) => {
+        window.removeEventListener("pointermove", move);
+        window.removeEventListener("pointerup", up);
+        if (!ghost) return;            // 沒拖動，交給 onclick
+        ghost.remove();
+        const plane = $("mapStage").querySelector(".floor-flat");
+        plane.classList.remove("drop-ok");
+        const r = plane.getBoundingClientRect();
+        if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) return;
+        editMarkers.push({ ...item, floor: plane.dataset.floor,
+          x: +(((e.clientX - r.left) / r.width) * 100).toFixed(2), y: +(((e.clientY - r.top) / r.height) * 100).toFixed(2) });
+        pick = null;
+        b.addEventListener("click", (c) => c.stopImmediatePropagation(), { once: true, capture: true });
+        renderMap();
+      };
+      window.addEventListener("pointermove", move);
+      window.addEventListener("pointerup", up);
+    };
+  });
 }
 
 $("viewSeg").querySelectorAll("button").forEach((b) => (b.onclick = () => { mapView = b.dataset.v; localStorage.setItem("mapView", mapView); renderMap(); }));

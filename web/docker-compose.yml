@@ -1,6 +1,8 @@
 services:
   adam6051-web:
     build: .
+    # 每次「建立」都重新 build，避免 Synology 沿用舊映像檔
+    pull_policy: build
     container_name: adam6051_web
     restart: unless-stopped
     # host 網路：掃描區網、連 ADAM 模組都用主機本身的網段

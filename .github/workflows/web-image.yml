@@ -1,0 +1,28 @@
+name: web image
+# push 到 web 分支（web/ 有變動）就 build 映像檔推到 GHCR，NAS 只要拉新版
+on:
+  push:
+    branches: [web]
+    paths: ["web/**", ".github/workflows/web-image.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+  packages: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v6
+        with:
+          context: web
+          push: true
+          platforms: linux/amd64
+          tags: |
+            ghcr.io/swtopensource/xy1p-smart-iot-web:latest
+            ghcr.io/swtopensource/xy1p-smart-iot-web:${{ github.sha }}

@@ -1,0 +1,15 @@
+services:
+  adam6051-web:
+    # 本機自己 build 用（開發）：docker compose -f docker-compose.build.yml up -d --build
+    build: .
+    pull_policy: build
+    container_name: adam6051_web
+    restart: unless-stopped
+    # host 網路：掃描區網、連 ADAM 模組都用主機本身的網段
+    network_mode: host
+    environment:
+      - APP_USER=${APP_USER}
+      - APP_PASSWORD=${APP_PASSWORD}
+      - TZ=Asia/Taipei
+    volumes:
+      - ./data:/data

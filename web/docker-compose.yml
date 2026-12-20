@@ -1,8 +1,8 @@
 services:
   adam6051-web:
-    build: .
-    # 每次「建立」都重新 build，避免 Synology 沿用舊映像檔
-    pull_policy: build
+    # GitHub Actions 自動 build 好的映像檔；更新＝拉新版重建容器，NAS 不用自己 build
+    image: ghcr.io/swtopensource/xy1p-smart-iot-web:latest
+    pull_policy: always
     container_name: adam6051_web
     restart: unless-stopped
     # host 網路：掃描區網、連 ADAM 模組都用主機本身的網段

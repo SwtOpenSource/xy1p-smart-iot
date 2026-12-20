@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ADAM-6051 DI/DO 控制</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header>
+  <h1 id="title">ADAM-6051 DI/DO 控制</h1>
+  <div class="hdr-btns">
+    <label class="chk"><input type="checkbox" id="tts"> 語音播報</label>
+    <button id="themeBtn" class="ghost">🌓</button>
+    <button id="schedBtn" class="ghost">排程</button>
+    <button id="setBtn" class="ghost">設定</button>
+  </div>
+</header>
+
+<section class="card conn">
+  <span id="connDot" class="dot"></span>
+  <input id="ip" placeholder="模組 IP，例如 192.168.186.78">
+  <button id="connBtn" class="accent">連線</button>
+  <input id="prefix" placeholder="掃描網段，例如 192.168.186." class="narrow">
+  <button id="scanBtn">掃描</button>
+  <span id="scanResult"></span>
+</section>
+
+<div class="grid">
+  <section class="card">
+    <h2>DI 狀態</h2>
+    <div id="diList" class="di-list"></div>
+  </section>
+  <section class="card">
+    <h2>DO 控制</h2>
+    <div id="doList" class="do-list"></div>
+  </section>
+</div>
+
+<section class="card">
+  <h2>操作記錄</h2>
+  <pre id="log"></pre>
+</section>
+<div id="status" class="status"></div>
+
+<dialog id="schedDlg">
+  <h2>排程設定</h2>
+  <table><thead><tr><th>DO</th><th>動作</th><th>時間</th><th>星期</th><th></th></tr></thead><tbody id="schedBody"></tbody></table>
+  <fieldset>
+    <legend>新增排程</legend>
+    <select id="rCh"></select>
+    <select id="rAct"><option value="on">開啟</option><option value="off">關閉</option></select>
+    <input id="rTime" type="time" value="07:00">
+    <span id="rDays"></span>
+    <button id="rAdd" class="accent">新增</button>
+  </fieldset>
+  <p class="hint">排程在伺服器端執行，不需開著這個頁面。</p>
+  <div class="dlg-btns"><button id="schedClose">關閉</button></div>
+</dialog>
+
+<dialog id="setDlg">
+  <h2>設定</h2>
+  <label>程式標題 <input id="sTitle"></label>
+  <label>預設掃描網段 <input id="sPrefix"></label>
+  <label class="chk"><input type="checkbox" id="sAuto"> 服務啟動／斷線時自動連線預設 IP</label>
+  <div class="scroll">
+    <table><thead><tr><th>通道</th><th>名稱</th><th>開啟時播報</th><th>關閉時播報</th></tr></thead><tbody id="setBody"></tbody></table>
+  </div>
+  <div class="dlg-btns"><button id="setSave" class="accent">儲存</button><button id="setClose">取消</button></div>
+</dialog>
+
+<script src="/static/app.js"></script>
+</body>
+</html>

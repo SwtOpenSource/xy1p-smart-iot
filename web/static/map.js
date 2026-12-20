@@ -1,73 +1,137 @@
-// 圖控：樓層平面圖＋設備標記，平面／立體顯示，編輯模式拖放
+// 圖控：2.5D 大樓總覽（樓板疊層）→ 點樓層抽出 → 拖放 DI/DO 節點
+// 牆面立體化：瀏覽器把平面圖的粗黑牆線抽成透明圖層，再疊幾層 translateZ 長出牆（純前端、不需 AI）
 // 共用 app.js 的全域：cfg, st, $, esc, api, iconSvg, toggleDo, renderStatic
-let mapFloor = localStorage.getItem("mapFloor") || "";   // 樓層 id 或 "all"
-let mapView = localStorage.getItem("mapView") || "2d";
-let editing = false, editMarkers = null, pick = null;      // pick = {kind, ch}
+let mapFloor = localStorage.getItem("mapFloor") || "bldg";   // "bldg"＝大樓總覽，否則樓層 id
+let mapView = localStorage.getItem("mapView") || "3d";        // 單層：2d / 3d
+let mapRz = +(localStorage.getItem("mapRz") || -40);
+let editing = false, editMarkers = null, pick = null;
 
 const markersNow = () => (editing ? editMarkers : cfg.markers);
 const chName = (k, i) => cfg[k + "_names"][i];
 
+// ---- 牆面遮罩（快取）----
+const wallCache = new Map();
+function wallLayer(f) {
+  const key = `${f.file}|${f.wall_r}`;
+  if (!wallCache.has(key)) wallCache.set(key, buildWall(`/floors/${f.file}`, f.wall_r));
+  return wallCache.get(key);
+}
+function buildWall(src, r) {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => {
+      const W = Math.min(img.naturalWidth, 700), H = Math.round(img.naturalHeight * W / img.naturalWidth);
+      const cv = document.createElement("canvas"); cv.width = W; cv.height = H;
+      const cx = cv.getContext("2d"); cx.drawImage(img, 0, 0, W, H);
+      const d = cx.getImageData(0, 0, W, H), p = d.data;
+      let m = new Uint8Array(W * H);
+      for (let i = 0; i < W * H; i++) {
+        const R = p[i * 4], G = p[i * 4 + 1], B = p[i * 4 + 2];
+        const mx = Math.max(R, G, B), mn = Math.min(R, G, B);
+        m[i] = mx < 130 && mx - mn < 40 ? 1 : 0;   // 深灰／黑、不帶彩度＝牆線
+      }
+      // 開運算：先侵蝕 r 再膨脹 r，細線稿（樹、家具、地坪紋）會被濾掉，只留粗牆
+      const morph = (src, keep) => {
+        const out = new Uint8Array(W * H);
+        for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+          let v = keep;
+          for (let dy = -r; dy <= r && v === keep; dy++) for (let dx = -r; dx <= r; dx++) {
+            const yy = y + dy, xx = x + dx;
+            const s = yy < 0 || yy >= H || xx < 0 || xx >= W ? 0 : src[yy * W + xx];
+            if (s !== keep) { v = 1 - keep; break; }
+          }
+          out[y * W + x] = v;
+        }
+        return out;
+      };
+      if (r > 0) m = morph(morph(m, 1), 0);
+      const mk = (rgb) => {
+        const o = cx.createImageData(W, H);
+        for (let i = 0; i < W * H; i++) if (m[i]) { o.data[i * 4] = rgb[0]; o.data[i * 4 + 1] = rgb[1]; o.data[i * 4 + 2] = rgb[2]; o.data[i * 4 + 3] = 255; }
+        cx.putImageData(o, 0, 0); return cv.toDataURL("image/png");
+      };
+      let n = 0; for (let i = 0; i < W * H; i++) n += m[i];
+      resolve(n ? { side: mk([138, 143, 150]), top: mk([92, 96, 102]) } : null);
+    };
+    img.onerror = () => resolve(null);
+    img.src = src;
+  });
+}
+async function addWalls(slabEl, f, layers, step) {
+  if (!f.walls) return;
+  const w = await wallLayer(f);
+  if (!w || !slabEl.isConnected) return;
+  let html = "";
+  for (let i = 1; i <= layers; i++)
+    html += `<img class="wall" src="${i === layers ? w.top : w.side}" style="transform:translateZ(${i * step}px)" alt="">`;
+  slabEl.querySelector(".walls").innerHTML = html;
+}
+
+// ---- 繪製 ----
+function slabHtml(f, inner = "") {
+  return `<img class="base" src="/floors/${f.file}" alt="${esc(f.name)}"><div class="walls"></div>
+    <div class="side s"></div><div class="side e"></div>${inner}`;
+}
+function pinHtml(m, mi) {
+  return `<div class="pin ${m.kind}" data-mi="${mi}" style="left:${m.x}%;top:${m.y}%">
+    <div class="pin-body"><div class="dotc">${iconSvg(cfg[m.kind + "_icons"][m.ch])}</div><div class="plabel">${esc(chName(m.kind, m.ch))}</div><div class="stem"></div>
+    <button class="rm" title="移除">✕</button></div></div>`;
+}
+const pinsOf = (fid) => markersNow().map((m, mi) => (m.floor === fid ? pinHtml(m, mi) : "")).join("");
+
 function renderMap() {
   const floors = cfg.floors;
-  $("mapEmpty").hidden = floors.length > 0;
-  $("mapStage").hidden = !floors.length;
-  $("viewSeg").hidden = $("mapEdit").hidden = !floors.length;
-  if (floors.length && mapFloor !== "all" && !floors.some((f) => f.id === mapFloor)) mapFloor = floors[0].id;
-  if (mapFloor === "all" && (mapView !== "3d" || editing)) mapFloor = floors[0]?.id || "";
-  $("floorTabs").innerHTML = floors.map((f) => `<button data-f="${f.id}" class="${f.id === mapFloor ? "sel" : ""}">${esc(f.name)}</button>`).join("")
-    + (floors.length > 1 && mapView === "3d" && !editing ? `<button data-f="all" class="${mapFloor === "all" ? "sel" : ""}">全部</button>` : "");
-  $("floorTabs").hidden = !floors.length;
-  $("floorTabs").querySelectorAll("button").forEach((b) => (b.onclick = () => { mapFloor = b.dataset.f; localStorage.setItem("mapFloor", mapFloor); renderMap(); }));
+  const has = floors.length > 0;
+  $("mapEmpty").hidden = has; $("mapStage").hidden = !has;
+  ["viewSeg", "mapEdit", "floorTabs", "wallChk", "rotBtns"].forEach((id) => ($(id).hidden = !has));
+  if (!has) return;
+  if (mapFloor !== "bldg" && !floors.some((f) => f.id === mapFloor)) mapFloor = "bldg";
+  if (editing && mapFloor === "bldg") mapFloor = floors[0].id;
+  const single = mapFloor !== "bldg";
+  const view = editing ? "2d" : mapView;
+  const cur = floors.find((f) => f.id === mapFloor);
+
+  $("floorTabs").innerHTML = (editing ? "" : `<button data-f="bldg" class="${!single ? "sel" : ""}">🏢 大樓</button>`)
+    + floors.map((f) => `<button data-f="${f.id}" class="${f.id === mapFloor ? "sel" : ""}">${esc(f.name)}</button>`).join("");
+  $("floorTabs").querySelectorAll("button").forEach((b) => (b.onclick = () => goFloor(b.dataset.f)));
+  $("viewSeg").hidden = !single || editing;
   $("viewSeg").querySelectorAll("button").forEach((b) => b.classList.toggle("sel", b.dataset.v === mapView));
-  $("mapSec").classList.toggle("v3d", mapView === "3d");
+  $("rotBtns").hidden = editing || (single && view === "2d");
+  $("wallChk").hidden = editing || (single && view === "2d");
+  $("wallOn").checked = single ? cur.walls : floors.every((f) => f.walls);
   $("mapSec").classList.toggle("editing", editing);
   $("mapEditBar").hidden = !editing;
-  $("mapEdit").hidden = editing || !floors.length;
-  if (!floors.length) return;
+  $("mapEdit").hidden = editing;
 
-  const plane = (f, i, n) => `<div class="map-plane" data-floor="${f.id}" style="${n ? `z-index:${n - i}` : ""}">
-      <span class="flabel">${esc(f.name)}</span>
-      <img src="/floors/${f.file}" alt="${esc(f.name)}">
-      ${markersNow().map((m, mi) => (m.floor === f.id ? pinHtml(m, mi) : "")).join("")}
-    </div>`;
-  if (mapFloor === "all") {
-    $("mapStage").innerHTML = `<div class="stack">${floors.map((f, i) => plane(f, i, floors.length)).join("")}</div>`;
-    layoutStack();
+  const stage = $("mapStage");
+  stage.style.setProperty("--rz", mapRz + "deg");
+  stage.classList.toggle("flat", single && view === "2d");
+  if (!single) {
+    // 大樓總覽：第一個樓層在最上面
+    const n = floors.length, gap = n > 4 ? 110 : 140;
+    stage.innerHTML = `<div class="iso-wrap"><div class="iso bldg"><div class="shadow"></div>${floors.map((f, i) =>
+      `<div class="slab" data-f="${f.id}" style="--z:${(n - 1 - i) * gap}px;--t:8px">${slabHtml(f, `<span class="tag">${esc(f.name)}</span>${pinsOf(f.id)}`)}</div>`).join("")}</div></div>`;
+    const bl = stage.querySelector(".bldg");
+    bl.querySelectorAll(".slab").forEach((el) => {
+      el.onclick = () => goFloor(el.dataset.f);
+      el.onmouseenter = () => bl.classList.add("dimmed");
+      el.onmouseleave = () => bl.classList.remove("dimmed");
+      addWalls(el, floors.find((f) => f.id === el.dataset.f), 6, 2.5);
+    });
+    // 依堆疊高度把整棟往下挪，避免頂樓被切掉
+    bl.style.marginTop = `${(n - 1) * gap * 0.5}px`;
+    stage.querySelector(".iso-wrap").style.minHeight = `${380 + (n - 1) * gap * 0.62}px`;
+  } else if (view === "3d") {
+    stage.innerHTML = `<div class="iso-wrap"><div class="iso floor-iso pop"><div class="slab" style="--t:14px">${slabHtml(cur, pinsOf(cur.id))}</div></div></div>`;
+    addWalls(stage.querySelector(".slab"), cur, 14, 2.5);
   } else {
-    const f = floors.find((x) => x.id === mapFloor);
-    $("mapStage").innerHTML = plane(f);
+    stage.innerHTML = `<div class="floor-flat pop" data-floor="${cur.id}"><img class="base" src="/floors/${cur.file}" alt="">${pinsOf(cur.id)}</div>`;
   }
   bindPins();
   if (editing) renderPalette();
   renderMapState();
 }
-
-function pinHtml(m, mi) {
-  return `<div class="pin ${m.kind}" data-mi="${mi}" style="left:${m.x}%;top:${m.y}%">
-    <div class="pin-body"><div class="dotc">${iconSvg(cfg[m.kind + "_icons"][m.ch])}</div><div class="plabel">${esc(chName(m.kind, m.ch))}</div></div>
-    <button class="rm" title="移除">✕</button></div>`;
-}
-
-// 立體全部樓層：每層往下錯開，圖片載入後才知道高度
-function layoutStack() {
-  const stack = $("mapStage").querySelector(".stack");
-  const planes = [...stack.querySelectorAll(".map-plane")];
-  const place = () => {
-    const w = stack.clientWidth, gap = Math.max(110, w * 0.2);
-    let maxH = 0;
-    planes.forEach((p, i) => {
-      p.style.top = `${i * gap}px`;
-      maxH = Math.max(maxH, i * gap + p.offsetHeight * 0.55);
-    });
-    stack.style.height = `${maxH}px`;
-  };
-  planes.forEach((p) => p.querySelector("img").addEventListener("load", place));
-  place();
-  planes.forEach((p) => {
-    p.onmouseenter = () => planes.forEach((q) => q.classList.toggle("dim", q !== p));
-    p.onmouseleave = () => planes.forEach((q) => q.classList.remove("dim"));
-  });
-}
+function goFloor(f) { mapFloor = f; localStorage.setItem("mapFloor", f); renderMap(); }
 
 function renderMapState() {
   if (!cfg || !cfg.floors.length) return;
@@ -82,11 +146,14 @@ function renderMapState() {
 }
 
 function bindPins() {
+  const bldg = mapFloor === "bldg";
   document.querySelectorAll("#mapStage .pin").forEach((el) => {
     const mi = +el.dataset.mi;
     el.querySelector(".rm").onclick = (ev) => { ev.stopPropagation(); editMarkers.splice(mi, 1); renderMap(); };
     if (!editing) {
-      el.querySelector(".pin-body").onclick = () => {
+      el.querySelector(".pin-body").onclick = (ev) => {
+        if (bldg) return;           // 總覽點節點＝點樓層（交給 slab）
+        ev.stopPropagation();
         const m = cfg.markers[mi];
         if (m.kind !== "do") return;
         if (!st.connected) return alert("尚未連線模組");
@@ -95,11 +162,10 @@ function bindPins() {
       };
       return;
     }
-    // 編輯：拖曳移動
     el.onpointerdown = (ev) => {
       if (ev.target.closest(".rm")) return;
       ev.preventDefault();
-      const plane = el.closest(".map-plane");
+      const plane = el.closest(".floor-flat");
       el.setPointerCapture(ev.pointerId);
       el.onpointermove = (e) => {
         const r = plane.getBoundingClientRect();
@@ -112,7 +178,7 @@ function bindPins() {
     };
   });
   if (editing) {
-    const plane = $("mapStage").querySelector(".map-plane");
+    const plane = $("mapStage").querySelector(".floor-flat");
     plane.onclick = (ev) => {
       if (!pick || ev.target.closest(".pin")) return;
       const r = plane.getBoundingClientRect();
@@ -125,11 +191,10 @@ function bindPins() {
 }
 
 function renderPalette() {
-  const floor = mapFloor;
   const items = [];
   ["do", "di"].forEach((k) => cfg[k + "_names"].forEach((n, i) => {
     if (!cfg[k + "_enabled"][i]) return;
-    const placed = editMarkers.some((m) => m.floor === floor && m.kind === k && m.ch === i);
+    const placed = editMarkers.some((m) => m.floor === mapFloor && m.kind === k && m.ch === i);
     const sel = pick && pick.kind === k && pick.ch === i;
     items.push(`<button data-k="${k}" data-i="${i}" class="${placed ? "placed" : ""} ${sel ? "sel" : ""}" ${placed ? 'title="這層已放置"' : ""}>${iconSvg(cfg[k + "_icons"][i])}${esc(n)}</button>`);
   }));
@@ -141,15 +206,17 @@ function renderPalette() {
   }));
 }
 
-$("viewSeg").querySelectorAll("button").forEach((b) => (b.onclick = () => {
-  if (editing) return;
-  mapView = b.dataset.v; localStorage.setItem("mapView", mapView); renderMap();
+$("viewSeg").querySelectorAll("button").forEach((b) => (b.onclick = () => { mapView = b.dataset.v; localStorage.setItem("mapView", mapView); renderMap(); }));
+$("rotBtns").querySelectorAll("button").forEach((b) => (b.onclick = () => {
+  mapRz += +b.dataset.r; localStorage.setItem("mapRz", mapRz);
+  $("mapStage").style.setProperty("--rz", mapRz + "deg");
 }));
-$("mapEdit").onclick = () => {
-  editing = true; pick = null; editMarkers = JSON.parse(JSON.stringify(cfg.markers));
-  mapView = "2d"; // 拖放只在平面模式做，座標才準
-  renderMap();
+$("wallOn").onchange = async () => {
+  const on = $("wallOn").checked, single = mapFloor !== "bldg";
+  const floors = cfg.floors.map((f) => (!single || f.id === mapFloor ? { ...f, walls: on } : f));
+  try { cfg = await api("PUT", "/api/config", { floors }); renderStatic(); } catch (e) { alert(e.message); }
 };
+$("mapEdit").onclick = () => { editing = true; pick = null; editMarkers = JSON.parse(JSON.stringify(cfg.markers)); renderMap(); };
 $("mapCancel").onclick = () => { editing = false; pick = null; renderMap(); };
 $("mapSave").onclick = async () => {
   try { cfg = await api("PUT", "/api/config", { markers: editMarkers }); editing = false; pick = null; renderStatic(); }
@@ -161,6 +228,7 @@ function renderFloorList() {
   $("floorList").innerHTML = cfg.floors.map((f, i) => `<div class="floor-row" data-id="${f.id}">
       <img src="/floors/${f.file}" alt="">
       <input value="${esc(f.name)}" maxlength="20" data-name>
+      <label class="wr" title="牆線最小粗細（px）">牆線粗細 <input type="range" min="0" max="6" value="${f.wall_r}" data-wr><b>${f.wall_r}</b></label>
       <button data-up ${i === 0 ? "disabled" : ""} title="上移">↑</button>
       <button data-down ${i === cfg.floors.length - 1 ? "disabled" : ""} title="下移">↓</button>
       <button data-del title="刪除">刪除</button></div>`).join("") || `<p class="hint">尚無平面圖</p>`;
@@ -168,6 +236,9 @@ function renderFloorList() {
     const id = row.dataset.id, idx = cfg.floors.findIndex((f) => f.id === id);
     const saveFloors = async (floors) => { cfg = await api("PUT", "/api/config", { floors }); renderStatic(); renderFloorList(); };
     row.querySelector("[data-name]").onchange = (e) => saveFloors(cfg.floors.map((f) => (f.id === id ? { ...f, name: e.target.value.trim() || f.name } : f)));
+    const wr = row.querySelector("[data-wr]");
+    wr.oninput = () => (row.querySelector(".wr b").textContent = wr.value);
+    wr.onchange = () => saveFloors(cfg.floors.map((f) => (f.id === id ? { ...f, wall_r: +wr.value } : f)));
     row.querySelector("[data-up]").onclick = () => { const a = cfg.floors.slice(); [a[idx - 1], a[idx]] = [a[idx], a[idx - 1]]; saveFloors(a); };
     row.querySelector("[data-down]").onclick = () => { const a = cfg.floors.slice(); [a[idx + 1], a[idx]] = [a[idx], a[idx + 1]]; saveFloors(a); };
     row.querySelector("[data-del]").onclick = async () => {
@@ -189,7 +260,7 @@ $("fUpload").onclick = async () => {
     const r = await fetch(`${location.origin}/api/floors?name=${encodeURIComponent(name)}`, { method: "POST", body: file });
     const data = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(data.detail || r.statusText);
-    cfg = data; mapFloor = cfg.floors[cfg.floors.length - 1].id;
+    cfg = data;
     $("fFile").value = ""; $("fName").value = "";
     renderStatic(); renderFloorList();
   } catch (e) { alert("上傳失敗：" + e.message); }

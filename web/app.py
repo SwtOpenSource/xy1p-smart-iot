@@ -38,7 +38,7 @@ AUTH_USER = os.environ.get("APP_USER", "")
 AUTH_PASS = os.environ.get("APP_PASSWORD", "")
 
 DEFAULT_CONFIG = {
-    "title": "ADAM-6051 DI/DO 控制",
+    "title": "智慧社區",  # 最上面顯示的社區名稱，可在「設備設定」改
     "scan_prefix": "192.168.186.",
     "ip": "192.168.186.78",
     "auto_connect": True,
@@ -119,8 +119,11 @@ def validate_config(new):
         try:
             fid, fname = str(f["id"]), str(f["file"])
             assert FLOOR_ID_RE.fullmatch(fid) and FLOOR_FILE_RE.fullmatch(fname)
-            floors.append({"id": fid, "name": str(f.get("name") or fid)[:20], "file": fname})
-        except (KeyError, TypeError, AssertionError):
+            floors.append({"id": fid, "name": str(f.get("name") or fid)[:20], "file": fname,
+                           # 牆面立體化：開關與「牆線最小粗細」（px，濾掉細線稿）
+                           "walls": bool(f.get("walls", True)),
+                           "wall_r": min(max(int(f.get("wall_r", 2)), 0), 6)})
+        except (KeyError, TypeError, ValueError, AssertionError):
             raise HTTPException(400, f"樓層格式錯誤: {f}")
     cfg["floors"] = floors
     fids = {f["id"] for f in floors}
@@ -344,7 +347,12 @@ async def get_config():
 
 @app.put("/api/config", dependencies=[Depends(auth)])
 async def put_config(req: Request):
-    cfg = validate_config(await req.json())
+    try:
+        body = await req.json()
+        assert isinstance(body, dict)
+    except (ValueError, UnicodeDecodeError, AssertionError):
+        raise HTTPException(400, "設定格式錯誤（需 UTF-8 JSON 物件）")
+    cfg = validate_config(body)
     save_config(cfg)
     S.cfg = cfg
     S.last_fired.clear()

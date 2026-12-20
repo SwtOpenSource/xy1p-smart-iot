@@ -3,13 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ADAM-6051 DI/DO 控制</title>
+<title>Web BA</title>
 <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
 <header>
   <div class="hdr-left">
-    <h1 id="title">ADAM-6051 DI/DO 控制</h1>
+    <div><h1 id="title">智慧社區</h1><div class="sub">Web BA 設備監控</div></div>
     <span id="connChip" class="chip">未連線</span>
   </div>
   <div class="hdr-btns">
@@ -38,14 +38,16 @@
     <h2 class="sec">圖控</h2>
     <div id="floorTabs" class="seg"></div>
     <div class="seg" id="viewSeg">
-      <button data-v="2d" class="sel">平面</button><button data-v="3d">立體</button>
+      <button data-v="2d">平面</button><button data-v="3d" class="sel">2.5D</button>
     </div>
+    <label class="chk" id="wallChk" title="從平面圖的牆線長出立體牆面"><input type="checkbox" id="wallOn"> 牆面立體</label>
+    <span class="rot" id="rotBtns"><button class="ghost small" data-r="-90" title="向左轉">⟲</button><button class="ghost small" data-r="90" title="向右轉">⟳</button></span>
     <span class="grow"></span>
     <button id="mapEdit" class="ghost">✎ 編輯標記</button>
     <button id="floorMgr" class="ghost">樓層管理</button>
   </div>
   <div id="mapEditBar" class="map-editbar" hidden>
-    <span class="hint">先點下面的設備，再點地圖放置；拖曳可移動，✕ 移除。</span>
+    <span class="hint">先點下面的設備，再點圖上的位置放置；拖曳可移動，✕ 移除。（編輯時自動切到平面）</span>
     <div id="palette" class="palette"></div>
     <div class="grow"></div>
     <button id="mapSave" class="accent">儲存標記</button><button id="mapCancel">取消</button>
@@ -84,7 +86,7 @@
 <dialog id="setDlg">
   <h2>設備設定</h2>
   <div class="row2">
-    <label>畫面標題 <input id="sTitle"></label>
+    <label>社區名稱（最上方標題） <input id="sTitle"></label>
     <label>預設掃描網段 <input id="sPrefix"></label>
   </div>
   <label class="chk"><input type="checkbox" id="sAuto"> 服務啟動／斷線時自動連線預設 IP</label>
@@ -111,6 +113,7 @@
 
 <dialog id="floorDlg">
   <h2>樓層管理</h2>
+  <p class="hint">「牆線粗細」調高可濾掉細線稿（樹、家具），只留粗牆；設 0 會把所有深色線都立起來。</p>
   <div id="floorList"></div>
   <fieldset>
     <legend>新增平面圖</legend>

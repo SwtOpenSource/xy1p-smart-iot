@@ -74,6 +74,10 @@ fieldset { border:1px solid var(--line); border-radius:8px; margin-top:10px; dis
 button.small { padding:2px 10px; font-size:13px; }
 [hidden] { display:none !important; }
 
+button.small { padding:2px 10px; font-size:13px; }
+[hidden] { display:none !important; }
+h1 { font-size:26px; letter-spacing:.02em; } .sub { font-size:13px; color:var(--muted); }
+
 /* ---- 圖控 ---- */
 .map-bar { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin:6px 0 10px; } .map-bar .sec { margin:0 6px 0 0; }
 .grow { flex:1; }
@@ -89,40 +93,60 @@ button.small { padding:2px 10px; font-size:13px; }
 .palette button.placed { opacity:.45; }
 .empty { color:var(--muted); text-align:center; padding:30px; }
 
-.map-stage { position:relative; background:var(--card); border:1px solid var(--line); border-radius:12px; overflow:hidden; padding:12px; perspective:1600px; }
-.map-plane { position:relative; margin:0 auto; max-width:900px; transition:transform .6s ease; transform-style:preserve-3d; user-select:none; }
-.map-plane img { display:block; width:100%; height:auto; border-radius:6px; pointer-events:none; -webkit-user-drag:none; }
-.map-plane .flabel { display:none; }
-.editing .map-plane { cursor:crosshair; outline:2px dashed var(--accent); outline-offset:4px; }
+.map-stage { --rx:58deg; --rz:-40deg; position:relative; background:radial-gradient(ellipse at 50% 30%, var(--card), var(--bg)); border:1px solid var(--line); border-radius:12px; overflow:hidden; perspective:2200px; min-height:420px; }
+.map-stage.flat { padding:12px; }
+.iso-wrap { position:relative; height:100%; display:grid; place-items:center; padding:70px 10px 90px; }
+.iso { position:relative; transform-style:preserve-3d; transform:rotateX(var(--rx)) rotateZ(var(--rz)); transition:transform .6s ease; }
 
-/* 立體：平面傾斜，標記站起來 */
-.v3d .map-stage { padding:40px 12px 60px; }
-.v3d .map-plane { transform:rotateX(55deg) rotateZ(-28deg) scale(.82); box-shadow:18px 30px 40px rgba(0,0,0,.25); border-radius:6px; }
-.v3d .pin .pin-body { transform:rotateZ(28deg) rotateX(-55deg) translateY(-50%); transform-origin:50% 100%; }
-/* 立體＋全部樓層：堆疊 */
-.stack { position:relative; }
-.stack .map-plane { position:absolute; left:0; right:0; }
-.stack .map-plane .flabel { display:block; position:absolute; left:-8px; top:-8px; transform:translate(-100%,0); background:var(--accent); color:#fff; padding:2px 10px; border-radius:6px; font-weight:700; white-space:nowrap; }
-.stack .map-plane.dim { opacity:.35; }
+/* 樓板 */
+.slab { position:relative; transform-style:preserve-3d; transition:transform .45s ease, opacity .3s; }
+.slab img.base { display:block; width:100%; height:auto; pointer-events:none; -webkit-user-drag:none; border-radius:2px; }
+.slab .side { position:absolute; background:#c9cdd3; } body.dark .slab .side { background:#4a4f57; }
+.slab .side.s { left:0; top:100%; width:100%; height:var(--t,10px); transform-origin:top; transform:rotateX(-90deg); filter:brightness(.92); }
+.slab .side.e { left:100%; top:0; width:var(--t,10px); height:100%; transform-origin:left; transform:rotateY(90deg); filter:brightness(.8); }
+.slab .walls { position:absolute; inset:0; transform-style:preserve-3d; pointer-events:none; }
+.slab .wall { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
+.slab .glass { position:absolute; inset:-1px; border:1px solid rgba(120,170,220,.55); background:rgba(150,200,240,.06); pointer-events:none; }
 
-.pin { position:absolute; transform:translate(-50%,-50%); transform-style:preserve-3d; z-index:2; }
-.pin-body { display:flex; flex-direction:column; align-items:center; gap:2px; cursor:pointer; transition:transform .6s ease; }
-.pin .dotc { width:38px; height:38px; border-radius:50%; display:grid; place-items:center; background:#fff; color:var(--off); border:2px solid var(--off); box-shadow:0 2px 6px rgba(0,0,0,.3); }
+/* 大樓總覽：樓層疊起來 */
+.bldg { width:min(440px,62vw); height:min(440px,62vw); }
+.bldg .slab { position:absolute; left:50%; top:50%; width:100%; transform:translate(-50%,-50%) translateZ(var(--z)); cursor:pointer; }
+.bldg .slab:hover { transform:translate(-50%,-50%) translateZ(calc(var(--z) + 26px)); }
+.bldg .slab:hover img.base { filter:drop-shadow(0 0 0 var(--accent)) brightness(1.03); outline:3px solid var(--accent); }
+.bldg.dimmed .slab:not(:hover) { opacity:.55; }
+.bldg .tag { position:absolute; left:-12px; top:-12px; transform-origin:left bottom; transform:rotateZ(calc(-1 * var(--rz))) rotateX(calc(-1 * var(--rx))) translate(-100%,-100%); background:var(--accent); color:#fff; font-weight:700; padding:2px 10px; border-radius:6px; white-space:nowrap; font-size:14px; }
+body.dark .bldg .tag { color:#000; }
+.bldg .shadow { position:absolute; left:50%; top:50%; width:118%; height:118%; transform:translate(-50%,-50%) translateZ(-30px); background:radial-gradient(closest-side, rgba(0,0,0,.18), transparent); }
+.bldg .pin .plabel { display:none; } .bldg .pin .dotc { width:26px; height:26px; } .bldg .pin .dotc .ico { width:15px; height:15px; } .bldg .pin .stem { height:14px; }
+
+/* 單層（抽出） */
+.floor-iso { width:min(760px,82vw); }
+.flat .floor-flat { position:relative; margin:0 auto; width:fit-content; max-width:100%; user-select:none; }
+.flat .floor-flat img.base { display:block; width:auto; max-width:100%; max-height:72vh; pointer-events:none; -webkit-user-drag:none; border-radius:6px; }
+.editing .floor-flat { cursor:crosshair; outline:2px dashed var(--accent); outline-offset:4px; }
+.pop { animation:pop .45s ease; } @keyframes pop { from { opacity:0; transform:translateY(30px) scale(.96); } }
+
+/* 節點 */
+.pin { position:absolute; transform-style:preserve-3d; z-index:2; width:0; height:0; }
+.pin-body { position:absolute; left:0; top:0; display:flex; flex-direction:column; align-items:center; transform:translate(-50%,-100%); cursor:pointer; }
+.iso .pin-body { transform-origin:50% 100%; transform:translate(-50%,-100%) rotateZ(calc(-1 * var(--rz))) rotateX(calc(-1 * var(--rx))); }
+.flat .pin-body { transform:translate(-50%,-50%); } .flat .pin .stem { display:none; }
+.pin .stem { width:2px; height:34px; background:linear-gradient(var(--muted), transparent); order:3; }
+.pin .dotc { order:1; width:38px; height:38px; border-radius:50%; display:grid; place-items:center; background:#fff; color:var(--off); border:2px solid var(--off); box-shadow:0 2px 6px rgba(0,0,0,.3); }
 body.dark .pin .dotc { background:#2b2f35; }
 .pin .dotc .ico { width:22px; height:22px; }
-.pin .plabel { font-size:12px; font-weight:600; background:rgba(255,255,255,.9); color:#1b1f24; padding:0 6px; border-radius:6px; white-space:nowrap; box-shadow:0 1px 3px rgba(0,0,0,.2); }
+.pin .plabel { order:2; font-size:12px; font-weight:600; background:rgba(255,255,255,.92); color:#1b1f24; padding:0 6px; border-radius:6px; white-space:nowrap; box-shadow:0 1px 3px rgba(0,0,0,.2); margin-top:2px; }
+.pin.do .dotc { width:46px; height:46px; } .pin.do .dotc .ico { width:28px; height:28px; }
 .pin.do.on .dotc { background:var(--do); border-color:var(--do); color:#fff; animation:pulse 1.6s ease-out infinite; }
 .pin.di.on .dotc { background:var(--on); border-color:var(--on); color:#fff; }
 .pin.offline .dotc { opacity:.5; }
-.pin.do .dotc { width:46px; height:46px; } .pin.do .dotc .ico { width:28px; height:28px; }
 @keyframes pulse { 0% { box-shadow:0 0 0 0 rgba(245,158,11,.7); } 100% { box-shadow:0 0 0 16px rgba(245,158,11,0); } }
-.pin .rm { display:none; position:absolute; top:-10px; right:-12px; width:20px; height:20px; padding:0; border-radius:50%; background:var(--bad); color:#fff; border:none; font-size:12px; line-height:20px; }
-.editing .pin .rm { display:block; } .editing .pin { cursor:grab; } .editing .pin .pin-body { cursor:grab; }
-.floor-row { display:flex; align-items:center; gap:8px; padding:6px 0; border-bottom:1px solid var(--line); }
+.pin .rm { display:none; position:absolute; top:-12px; right:-14px; width:20px; height:20px; padding:0; border-radius:50%; background:var(--bad); color:#fff; border:none; font-size:12px; line-height:20px; }
+.editing .pin .rm { display:block; } .editing .pin-body { cursor:grab; }
+
+.rot { display:inline-flex; gap:4px; }
+.floor-row { display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding:6px 0; border-bottom:1px solid var(--line); }
 .floor-row img { width:60px; height:44px; object-fit:cover; border-radius:4px; border:1px solid var(--line); }
-.floor-row input { flex:1; }
-/* 平面圖不要超過一個畫面高；plane 跟圖一樣大，標記百分比才對得上 */
-.map-plane { width:fit-content; max-width:100%; }
-.map-plane img { width:auto; max-width:100%; max-height:72vh; }
-.stack .map-plane { margin:0 auto; }
-.stack .map-plane img { max-height:46vh; }
+.floor-row input[data-name] { flex:1; min-width:100px; }
+.floor-row .wr { font-size:12px; color:var(--muted); display:inline-flex; align-items:center; gap:4px; }
+.floor-row .wr input[type=range] { width:80px; }

@@ -111,7 +111,7 @@ function renderMap() {
     const n = floors.length, gap = n > 4 ? 110 : 140, H = (n - 1) * gap + 70;
     const anchors = (fid) => markersNow().map((m, mi) => (m.floor === fid ? `<i class="pa" data-mi="${mi}" style="left:${m.x}%;top:${m.y}%"></i>` : "")).join("");
     stage.innerHTML = `<div class="iso-wrap"><div class="iso bldg"><div class="shadow"></div>${floors.map((f, i) =>
-      `<div class="slab" data-f="${f.id}" style="--z:${(n - 1 - i) * gap}px;--t:8px">${slabHtml(f, `<span class="tag">${esc(f.name)}</span>${anchors(f.id)}`)}</div>`).join("")}
+      `<div class="slab" data-f="${f.id}" style="--z:${(n - 1 - i) * gap}px;--t:8px">${slabHtml(f, anchors(f.id))}</div>`).join("")}
       <div class="shell" style="--z:${(n - 1) * gap + 60}px;--h:${H}px"><div class="gf n"></div><div class="gf w"></div><div class="gf s"></div><div class="gf e"></div></div>
       </div></div><div class="ov"></div>`;
     const bl = stage.querySelector(".bldg");
@@ -149,7 +149,16 @@ function placeOverlay() {
     return `<div class="pin ${m.kind} opin" data-mi="${mi}" data-f="${m.floor}" style="left:${r.left - sr.left}px;top:${r.top - sr.top}px">
       <div class="pin-body"><div class="dotc">${iconSvg(cfg[m.kind + "_icons"][m.ch])}</div><div class="plabel">${esc(fname(m.floor))}・${esc(chName(m.kind, m.ch))}</div><div class="stem"></div></div></div>`;
   }).join("");
-  ov.querySelectorAll(".opin").forEach((el) => (el.onclick = () => goFloor(el.dataset.f)));
+  // 樓層標籤：統一排在整棟最左側同一直線上，高度對齊各樓板中心
+  const slabs = [...stage.querySelectorAll(".bldg .slab")].map((el) => ({ el, r: el.querySelector("img.base").getBoundingClientRect() }));
+  const minX = Math.min(...slabs.map((o) => o.r.left)) - sr.left;
+  ov.innerHTML += slabs.map(({ el, r }) => `<button class="otag" data-f="${el.dataset.f}" style="left:${minX - 14}px;top:${r.top + r.height / 2 - sr.top}px">${esc(fname(el.dataset.f))}</button>`).join("");
+  ov.querySelectorAll(".opin,.otag").forEach((el) => (el.onclick = () => goFloor(el.dataset.f)));
+  ov.querySelectorAll(".otag").forEach((el) => {
+    const sl = stage.querySelector(`.bldg .slab[data-f="${el.dataset.f}"]`);
+    el.onmouseenter = () => { sl.classList.add("hov"); sl.parentElement.classList.add("dimmed"); };
+    el.onmouseleave = () => { sl.classList.remove("hov"); sl.parentElement.classList.remove("dimmed"); };
+  });
   renderMapState();
 }
 window.addEventListener("resize", () => requestAnimationFrame(placeOverlay));

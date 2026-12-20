@@ -323,10 +323,18 @@ def auth(cred: HTTPBasicCredentials = Depends(security)):
 
 @app.get("/", dependencies=[Depends(auth)])
 async def index():
-    return FileResponse(os.path.join(STATIC_DIR, "index.html"))
+    return FileResponse(os.path.join(STATIC_DIR, "index.html"), headers={"Cache-Control": "no-cache"})
 
 
-app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
+class NoCacheStatic(StaticFiles):
+    """更新版本後瀏覽器要重新驗證，避免一直吃到舊的 JS/CSS。"""
+    async def get_response(self, path, scope):
+        resp = await super().get_response(path, scope)
+        resp.headers["Cache-Control"] = "no-cache"
+        return resp
+
+
+app.mount("/static", NoCacheStatic(directory=STATIC_DIR), name="static")
 
 
 @app.get("/api/config", dependencies=[Depends(auth)])
